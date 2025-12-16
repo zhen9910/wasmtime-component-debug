@@ -4,11 +4,19 @@ use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use wasmtime_wasi::p2 as wasi_p2;
 use std::fs;
 
-// Include the generated bindings
+// Include the generated bindings for foo-world
 wasmtime::component::bindgen!({
     world: "foo-world",
-    path: "wit"
+    path: "wit/world.wit"
 });
+
+// Include the generated bindings for calc-world
+mod calc {
+    wasmtime::component::bindgen!({
+        world: "calc-world",
+        path: "wit/calc-world.wit"
+    });
+}
 
 // Set up WASI Preview 2 context (env + stdio) and state for the Store
 struct HostState {
@@ -83,6 +91,36 @@ fn main() -> anyhow::Result<()> {
     for kv in key_values {
         println!("  📋 {} -> {}", kv.key, kv.value);
     }
+    
+    // ============ Load and call wasm-component-2 ============
+    println!("\n🔧 Loading wasm-component-2...");
+    
+    let component2_bytes = fs::read("../wasm-component-2/target/wasm32-wasip2/debug/wasm_component_2.wasm")?;
+    println!("📦 Loaded component-2: {} bytes", component2_bytes.len());
+    
+    let component2 = Component::new(&engine, &component2_bytes)?;
+    println!("🧩 Component-2 instantiated successfully");
+    
+    // Create a new store for component-2
+    let table2 = ResourceTable::new();
+    let wasi2 = WasiCtxBuilder::new()
+        .inherit_stdio()
+        .inherit_env()
+        .build();
+    let mut store2 = Store::new(&engine, HostState { table: table2, wasi: wasi2 });
+    
+    let mut linker2: Linker<HostState> = Linker::new(&engine);
+    wasi_p2::add_to_linker_sync(&mut linker2)?;
+    
+    let bindings2 = calc::CalcWorld::instantiate(&mut store2, &component2, &linker2)?;
+    println!("⚡ Component-2 bindings established");
+    
+    let a = 10;
+    let b = 32;
+    println!("📞 Calling add({}, {})...", a, b);
+    
+    let sum = bindings2.component_calc_calculator().call_add(&mut store2, a, b)?;
+    println!("✅ add({}, {}) = {}", a, b, sum);
     
     Ok(())
 }

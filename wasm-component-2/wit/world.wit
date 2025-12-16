@@ -1,0 +1,9 @@
+package component:calc;
+
+interface calculator {
+  add: func(a: s32, b: s32) -> s32;
+}
+
+world calc-world {
+  export calculator;
+}
