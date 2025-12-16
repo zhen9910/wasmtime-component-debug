@@ -6,13 +6,18 @@ This project demonstrates a WebAssembly component implementation using wit-bindg
 
 ```
 debug-wasm/
-├── wasm-component/          # WebAssembly component (Rust)
+├── wasm-component/          # WebAssembly component (Rust) - math functions
+│   ├── src/lib.rs          # Component implementation
+│   ├── wit/world.wit       # WIT interface definition
+│   └── Cargo.toml          # Component dependencies
+├── wasm-component-2/        # WebAssembly component (Rust) - calculator
 │   ├── src/lib.rs          # Component implementation
 │   ├── wit/world.wit       # WIT interface definition
 │   └── Cargo.toml          # Component dependencies
 ├── host-app/               # Host application (Rust)
 │   ├── src/main.rs         # Host implementation
-│   ├── wit/world.wit       # WIT interface definition (copy)
+│   ├── wit/world.wit       # WIT interface for foo-world
+│   ├── wit/calc-world.wit  # WIT interface for calc-world
 │   ├── build.rs            # Build script for bindings
 │   └── Cargo.toml          # Host dependencies
 ├── wasm-module/            # Legacy core wasm module (C)
@@ -24,13 +29,21 @@ debug-wasm/
 
 ## Component Interface
 
+### wasm-component (foo-world)
+
 The WebAssembly component exports a simple `foo` function:
 
 ```wit
 package component:foo;
 
 interface math {
+  record key-value {
+    key: string,
+    value: string,
+  }
+
   foo: func(x: s32) -> s32;
+  bar: func(keys: list<string>) -> list<key-value>;
 }
 
 world foo-world {
@@ -39,14 +52,39 @@ world foo-world {
 ```
 
 The `foo` function takes an `s32` parameter and returns `x + 1`.
+The `bar` function takes a list of keys and returns key-value pairs.
+
+### wasm-component-2 (calc-world)
+
+The second WebAssembly component exports an `add` function:
+
+```wit
+package component:calc;
+
+interface calculator {
+  add: func(a: s32, b: s32) -> s32;
+}
+
+world calc-world {
+  export calculator;
+}
+```
+
+The `add` function takes two `s32` parameters and returns their sum.
 
 ## Building
 
-### WebAssembly Component
+### WebAssembly Components
 
 ```bash
 rustup target add wasm32-wasip2
+
+# Build wasm-component
 cd wasm-component
+cargo build --target wasm32-wasip2
+
+# Build wasm-component-2
+cd ../wasm-component-2
 cargo build --target wasm32-wasip2
 ```
 
@@ -66,7 +104,26 @@ cd host-app
 
 Expected output:
 ```
-foo(41) = 42
+🔧 Starting Wasmtime host app with debug enabled...
+📦 Loaded component: ... bytes
+🚀 Engine created with debug configuration
+🧩 Component instantiated successfully
+🔗 Linker created
+⚡ Component bindings established
+📞 Calling foo(41)...
+✅ foo(41) = 42
+📞 Calling bar(["username", "config", "session"])...
+✅ bar() returned 3 key-value pairs:
+  📋 username -> default_value_for_username
+  📋 config -> default_value_for_config
+  📋 session -> default_value_for_session
+
+🔧 Loading wasm-component-2...
+📦 Loaded component-2: ... bytes
+🧩 Component-2 instantiated successfully
+⚡ Component-2 bindings established
+📞 Calling add(10, 32)...
+✅ add(10, 32) = 42
 ```
 
 ## Debugging
